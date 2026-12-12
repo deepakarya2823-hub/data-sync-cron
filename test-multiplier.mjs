@@ -85,11 +85,21 @@ await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, {
 });
 const enrB = await api(`${ASSESS}/assessment/contests/2000132/registration/users/self`, { method: 'POST', headers: H801, cookie: ck2, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
 log('victim educate+enroll', enrB.status);
-const curB = await api(`${ASSESS}/quests/aiq26/users/self/attempts/current`, { headers: HC, cookie: ck2 });
+async function jsonRetry(url, opts, tries = 12) {
+  for (let i = 0; i < tries; i++) {
+    const r = await api(url, opts);
+    if (r.json) return r;
+    log(`AKAMAI_BLOCK retry ${i + 1}/${tries} status=${r.status} body=${String(r.text).slice(0, 40)}`);
+    await sleep(5000);
+  }
+  return { json: null, status: 'GAVE_UP', text: '' };
+}
+const curB = await jsonRetry(`${ASSESS}/quests/aiq26/users/self/attempts/current`, { headers: HC, cookie: ck2 });
 const bId = curB.json?.attemptId;
+if (!bId) { log('NO_VICTIM_ATTEMPT after retries - stopping'); process.exit(1); }
 const bStart = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${bId}/start`, { method: 'POST', headers: HC, cookie: ck2, body: {} });
 const bSubmit = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${bId}/submit`, { method: 'POST', headers: HC, cookie: ck2, body: {} });
-const bOv = async () => (await api(`${ASSESS}/quests/aiq26/users/self/overview`, { method: 'POST', headers: HC, cookie: ck2, body: {} })).json?.campaignAttemptStatus;
+const bOv = async () => (await jsonRetry(`${ASSESS}/quests/aiq26/users/self/overview`, { method: 'POST', headers: HC, cookie: ck2, body: {} })).json?.campaignAttemptStatus;
 await bStart(); await sleep(2500);
 const peekB = await bSubmit();
 const secB = peekB.json?.attempts?.stage01?.sections?.[0];
