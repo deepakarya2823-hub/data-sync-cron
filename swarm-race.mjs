@@ -63,7 +63,7 @@ async function selfState(cookie) {
 
 // 1. create the sessions, paced from 10:00 IST so /account is not throttled
 const cookies = [];
-const createStart = TARGET_TS * 1000 - 59 * 60 * 1000; // 10:00 IST
+const createStart = TARGET_TS * 1000 - 69 * 60 * 1000; // 09:50 IST
 if (Date.now() < createStart) {
   log(`waiting until ${new Date(createStart).toISOString()} to start paced session creation`);
   while (Date.now() < createStart) await sleep(Math.min(createStart - Date.now(), 30000));
@@ -79,7 +79,7 @@ for (let i = 0; i < ACCOUNTS; i++) {
   const remaining = ACCOUNTS - i - 1;
   if (remaining) {
     // spread the rest over the window, but never faster than one per 5s
-    const gap = Math.max(5000, Math.floor((TARGET_TS * 1000 - 120000 - Date.now()) / remaining));
+    const gap = Math.max(5000, Math.floor((TARGET_TS * 1000 - 240000 - Date.now()) / remaining));
     await sleep(gap);
   }
 }
