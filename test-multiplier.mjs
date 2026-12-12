@@ -79,6 +79,12 @@ for (let i = 0; i < 5 && !ck2.includes('nauk_at'); i++) {
   if (!ck2.includes('nauk_at')) await sleep(8000);
 }
 log('victim account', bUid);
+await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, {
+  method: 'POST', cookie: ck2, headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' },
+  body: { jobseekerData: { educationDetails: { graduationDetails: [{ instituteLabel: 'Jawaharlal Nehru Technological University (JNTU)', institute: '1043', id: '', eduType: '1', eduTypeLabel: 'Graduation/Diploma', course: '12', courseLabel: 'B.Tech / B.E.', specLabel: 'Computer Science and Engineering (CSE)', spec: '550', courseType: 'F', yearOfStart: '2023', yearOfCompletion: '2027', scoreType: '1', scoreTypeLabel: 'Scale 10 Grading System', score: '8.0', courseTypeLabel: 'Full Time' }] } } }
+});
+const enrB = await api(`${ASSESS}/assessment/contests/2000132/registration/users/self`, { method: 'POST', headers: H801, cookie: ck2, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+log('victim educate+enroll', enrB.status);
 const curB = await api(`${ASSESS}/quests/aiq26/users/self/attempts/current`, { headers: HC, cookie: ck2 });
 const bId = curB.json?.attemptId;
 const bStart = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${bId}/start`, { method: 'POST', headers: HC, cookie: ck2, body: {} });
