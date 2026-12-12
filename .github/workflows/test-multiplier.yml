@@ -7,5 +7,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: flood probe
-        run: node test-flood.mjs
+      - name: matrix 84-100
+        run: node matrix-run.mjs
+        env:
+          START: '84'
