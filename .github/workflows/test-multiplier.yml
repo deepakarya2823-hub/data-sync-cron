@@ -7,5 +7,5 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: multiplier probe
-        run: node test-multiplier.mjs
+      - name: flood probe
+        run: node test-flood.mjs
