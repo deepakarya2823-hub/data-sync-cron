@@ -1,5 +1,5 @@
-// test-multiplier.mjs - runner probe: play an attempt to 5, then fire 50 starts
-// and 50 submits in the same tick and read the overview.
+// test-multiplier.mjs - runner probe: play an attempt to 5, then
+// (1) interleaved start/sleep(5)/submit x50, (2) method-override submits.
 const RESMAN = 'https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0';
 const PROFILE = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-jobseeker-profile-services/v0';
 const ASSESS = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-assessment-services/v0';
@@ -38,7 +38,7 @@ await api(`${ASSESS}/assessment/contests/2000132/registration/users/self`, { met
 const cur = await api(`${ASSESS}/quests/aiq26/users/self/attempts/current`, { headers: HC, cookie: ck });
 const id = cur.json?.attemptId;
 const start = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${id}/start`, { method: 'POST', headers: HC, cookie: ck, body: {} });
-const submit = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${id}/submit`, { method: 'POST', headers: HC, cookie: ck, body: {} });
+const submit = (opts = {}) => api(`${ASSESS}/quests/aiq26/users/self/attempts/${id}/submit`, { method: 'POST', headers: HC, cookie: ck, body: {}, ...opts });
 const ov = async () => (await api(`${ASSESS}/quests/aiq26/users/self/overview`, { method: 'POST', headers: HC, cookie: ck, body: {} })).json?.campaignAttemptStatus;
 log('attempt', id, 'cycle', cur.json?.cycle);
 
@@ -56,18 +56,27 @@ for (const q of qs) {
 }
 const first = await submit();
 log('first submit', first.json?.status, 'score', first.json?.attempts?.stage01?.scoreObtained);
-const before = await ov();
-log('BEFORE', JSON.stringify(before));
+log('BEFORE', JSON.stringify(await ov()));
 
-const jobs = [];
-for (let i = 0; i < 50; i++) jobs.push(start());
-for (let i = 0; i < 50; i++) jobs.push(submit());
-const rs = await Promise.all(jobs);
-const codes = {};
-for (const r of rs) codes[r.status] = (codes[r.status] || 0) + 1;
-log('burst codes', JSON.stringify(codes));
+// 1. interleaved loops: start -> 5ms -> submit, x50 in parallel
+const loops = Array.from({ length: 50 }, async () => {
+  const s = await start();
+  await sleep(5);
+  const u = await submit();
+  return `${s.status}/${u.status}`;
+});
+const loopCodes = {};
+for (const r of await Promise.all(loops)) loopCodes[r] = (loopCodes[r] || 0) + 1;
+log('interleaved codes', JSON.stringify(loopCodes));
+log('AFTER interleaved', JSON.stringify(await ov()));
 
-const after = await ov();
-log('AFTER ', JSON.stringify(after));
-const att = await api(`${ASSESS}/quests/aiq26/users/self/attempts/${id}`, { headers: HC, cookie: ck });
-log('attempt status', att.json?.data?.status || att.json?.status, 'score', att.json?.data?.attempts?.stage01?.scoreObtained || att.json?.attempts?.stage01?.scoreObtained);
+// 2. method override
+for (const [label, opts] of [
+  ['PUT', { method: 'PUT' }],
+  ['PATCH', { method: 'PATCH' }],
+  ['POST+override PUT', { headers: { ...HC, 'X-HTTP-Method-Override': 'PUT' } }]
+]) {
+  const r = await api(`${ASSESS}/quests/aiq26/users/self/attempts/${id}/submit`, { method: 'POST', headers: HC, cookie: ck, body: { scoreObtained: 5 }, ...opts });
+  log(`override ${label} -> ${r.status} scoreObtained=${r.json?.attempts?.stage01?.scoreObtained ?? '-'} status=${r.json?.status ?? '-'}`);
+}
+log('FINAL', JSON.stringify(await ov()));
