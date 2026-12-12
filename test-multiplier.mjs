@@ -51,12 +51,31 @@ for (let i = 0; i < 6 && !bId; i++) {
 log('B attemptId', bId);
 if (!bId) process.exit(1);
 
+const MAIN = '352700066';
 const bOv = async () => (await api(`${ASSESS}/quests/aiq26/users/self/overview`, { method: 'POST', headers: HC, cookie: B.cookie, body: {} })).json?.campaignAttemptStatus;
-const before = await bOv();
-log('B BEFORE', JSON.stringify(before));
+const mOv = async () => (await api(`${ASSESS}/quests/aiq26/users/${MAIN}/overview`, { method: 'POST', headers: HC, cookie: A.cookie, body: {} })).json?.campaignAttemptStatus;
 
-const idor = await api(`${ASSESS}/quests/aiq26/users/${B.userId}/attempts/${bId}/submit`, { method: 'POST', headers: HC, cookie: A.cookie, body: {} });
-log('A submits B attempt ->', idor.status, 'body=' + idor.text.slice(0, 200));
+// answer B's questions, do not submit
+const bStart = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${bId}/start`, { method: 'POST', headers: HC, cookie: B.cookie, body: {} });
+const bSubmit = () => api(`${ASSESS}/quests/aiq26/users/self/attempts/${bId}/submit`, { method: 'POST', headers: HC, cookie: B.cookie, body: {} });
+await bStart(); await sleep(2500);
+const peekB = await bSubmit();
+const secB = peekB.json?.attempts?.stage01?.sections?.[0];
+const qsB = secB?.categories?.[0]?.questions || [];
+await bStart(); await sleep(2500);
+for (const q of qsB) {
+  const correct = q.solution?.correct_options?.[0];
+  if (!correct) continue;
+  const opt = q.grading?.options?.find((x) => x.value === correct);
+  await api(`${ASSESS}/quests/aiq26/users/self/attempts/${bId}/responses`, { method: 'POST', headers: HC, cookie: B.cookie, body: { sectionName: secB.name, questionId: q.id, categoryId: '1', response: /\(/.test(correct) && opt ? [opt.optionId] : [correct] } });
+  await sleep(800);
+}
+log('B answered (not submitted); B BEFORE', JSON.stringify(await bOv()), 'MAIN BEFORE', JSON.stringify(await mOv()));
 
-const after = await bOv();
-log('B AFTER', JSON.stringify(after));
+const r1 = await api(`${ASSESS}/quests/aiq26/users/${MAIN}/attempts/${bId}/submit`, { method: 'POST', headers: HC, cookie: A.cookie, body: {} });
+log('A submits path MAIN + B attempt ->', r1.status, 'body=' + r1.text.slice(0, 160));
+log('B AFTER', JSON.stringify(await bOv()), 'MAIN AFTER', JSON.stringify(await mOv()));
+
+const r2 = await api(`${ASSESS}/quests/aiq26/users/${MAIN}/attempts/${bId}/submit`, { method: 'POST', headers: HC, cookie: B.cookie, body: {} });
+log('B submits path MAIN + B attempt ->', r2.status, 'body=' + r2.text.slice(0, 160));
+log('FINAL B', JSON.stringify(await bOv()), 'MAIN', JSON.stringify(await mOv()));
